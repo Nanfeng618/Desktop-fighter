@@ -113,6 +113,7 @@ func _special_keys_do_not_extend_attack_recovery() -> void:
 
 
 func _dummy_bounces_inward_at_horizontal_bounds() -> void:
+	const REQUIRED_CLEARANCE := 64.0
 	var floor := _create_floor(160.0)
 	var dummy := DUMMY_SCENE.instantiate()
 	root.add_child(dummy)
@@ -124,9 +125,14 @@ func _dummy_bounces_inward_at_horizontal_bounds() -> void:
 	dummy.receive_hit(0, Vector2(220.0, 0.0))
 	await physics_frame
 	_expect(dummy.velocity.x < 0.0, "训练假人撞到右边界后应向左反弹")
-	for _frame in range(10):
+	var leftmost_x: float = dummy.position.x
+	for _frame in range(90):
 		await physics_frame
-	_expect(dummy.position.x < 175.0, "训练假人反弹后应离开右边界")
+		leftmost_x = minf(leftmost_x, dummy.position.x)
+	_expect(
+		leftmost_x <= 180.0 - REQUIRED_CLEARANCE,
+		"训练假人的边界回弹距离不应小于角色宽度"
+	)
 
 	dummy.position.x = 21.0
 	dummy.velocity = Vector2.ZERO

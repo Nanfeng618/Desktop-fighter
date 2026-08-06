@@ -98,6 +98,14 @@ func get_attack_phase() -> StringName:
 	return _attack_phase
 
 
+func get_gameplay_width() -> float:
+	var collision := $CollisionShape2D as CollisionShape2D
+	var rectangle := collision.shape as RectangleShape2D
+	if rectangle == null:
+		return 0.0
+	return rectangle.size.x * absf(scale.x)
+
+
 func set_horizontal_bounds(left: float, right: float) -> void:
 	_horizontal_bounds = Vector2(minf(left, right), maxf(left, right))
 	position.x = clampf(position.x, _horizontal_bounds.x, _horizontal_bounds.y)

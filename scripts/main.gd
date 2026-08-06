@@ -346,8 +346,9 @@ func _update_gameplay_layout(viewport_size: Vector2) -> void:
 		return
 
 	const GROUND_HEIGHT := 4.0
-	const FIGHTER_HALF_WIDTH := 32.0
 	const DUMMY_HALF_WIDTH := 20.0
+	var fighter_width: float = _fighter.get_gameplay_width()
+	var fighter_half_width := fighter_width * 0.5
 	var ground_shape := _ground_collision.shape as RectangleShape2D
 	ground_shape.size = Vector2(viewport_size.x, GROUND_HEIGHT)
 	_ground_collision.position = Vector2(
@@ -355,9 +356,10 @@ func _update_gameplay_layout(viewport_size: Vector2) -> void:
 		viewport_size.y - GROUND_HEIGHT * 0.5
 	)
 	_fighter.set_horizontal_bounds(
-		FIGHTER_HALF_WIDTH,
-		maxf(FIGHTER_HALF_WIDTH, viewport_size.x - FIGHTER_HALF_WIDTH)
+		fighter_half_width,
+		maxf(fighter_half_width, viewport_size.x - fighter_half_width)
 	)
+	_training_dummy.set_minimum_boundary_bounce_distance(fighter_width)
 	_training_dummy.set_horizontal_bounds(
 		DUMMY_HALF_WIDTH,
 		maxf(DUMMY_HALF_WIDTH, viewport_size.x - DUMMY_HALF_WIDTH)

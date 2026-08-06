@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://scripts/fighter_visual.gd" id="2_visual"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_fighter"]
-size = Vector2(48, 80)
+size = Vector2(64, 80)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_attack"]
 size = Vector2(48, 34)
