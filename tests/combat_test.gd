@@ -14,6 +14,7 @@ func _run() -> void:
 	await _attack_hits_once_during_active_phase()
 	await _pausing_during_startup_cancels_the_attack()
 	await _special_keys_do_not_extend_attack_recovery()
+	await _dummy_bounces_inward_at_horizontal_bounds()
 	_finish()
 
 
@@ -107,6 +108,33 @@ func _special_keys_do_not_extend_attack_recovery() -> void:
 	_expect(fighter.get_animation_state() == &"idle", "攻击期间按 K/L 不应延长或排队占位动画")
 
 	fighter.queue_free()
+	floor.queue_free()
+	await process_frame
+
+
+func _dummy_bounces_inward_at_horizontal_bounds() -> void:
+	var floor := _create_floor(160.0)
+	var dummy := DUMMY_SCENE.instantiate()
+	root.add_child(dummy)
+	dummy.set_horizontal_bounds(20.0, 180.0)
+	dummy.position = Vector2(179.0, 160.0)
+	await physics_frame
+	await physics_frame
+
+	dummy.receive_hit(0, Vector2(220.0, 0.0))
+	await physics_frame
+	_expect(dummy.velocity.x < 0.0, "训练假人撞到右边界后应向左反弹")
+	for _frame in range(10):
+		await physics_frame
+	_expect(dummy.position.x < 175.0, "训练假人反弹后应离开右边界")
+
+	dummy.position.x = 21.0
+	dummy.velocity = Vector2.ZERO
+	dummy.receive_hit(0, Vector2(-220.0, 0.0))
+	await physics_frame
+	_expect(dummy.velocity.x > 0.0, "训练假人撞到左边界后应向右反弹")
+
+	dummy.queue_free()
 	floor.queue_free()
 	await process_frame
 

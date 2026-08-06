@@ -6,6 +6,8 @@ signal health_changed(current_health: int, max_health: int)
 @export var max_health := 100
 @export var gravity_acceleration := 1400.0
 @export var ground_friction := 900.0
+@export_range(0.0, 1.0) var boundary_restitution := 0.65
+@export var minimum_boundary_bounce_speed := 300.0
 
 var _current_health := 100
 var _flash_remaining := 0.0
@@ -48,4 +50,14 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor():
 		velocity.x = move_toward(velocity.x, 0.0, ground_friction * delta)
 	move_and_slide()
+	if position.x >= _horizontal_bounds.y and velocity.x > 0.0:
+		velocity.x = -maxf(
+			velocity.x * boundary_restitution,
+			minimum_boundary_bounce_speed
+		)
+	elif position.x <= _horizontal_bounds.x and velocity.x < 0.0:
+		velocity.x = maxf(
+			-velocity.x * boundary_restitution,
+			minimum_boundary_bounce_speed
+		)
 	position.x = clampf(position.x, _horizontal_bounds.x, _horizontal_bounds.y)
