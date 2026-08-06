@@ -236,30 +236,6 @@ function Get-MainWindow([int[]]$processIds) {
     throw "Desktop Fighter main window was not found."
 }
 
-function Get-RedBorderSamples([IntPtr]$window) {
-    $windowRect = New-Object DesktopFighterTrayTest.NativeMethods+Rect
-    if (-not [DesktopFighterTrayTest.NativeMethods]::GetWindowRect($window, [ref]$windowRect)) {
-        throw "Could not read the Desktop Fighter window rectangle."
-    }
-    $width = $windowRect.Right - $windowRect.Left
-    $bitmap = New-Object System.Drawing.Bitmap $width, 6
-    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-    try {
-        $graphics.CopyFromScreen($windowRect.Left, $windowRect.Top, 0, 0, $bitmap.Size)
-        $redSamples = 0
-        for ($x = 4; $x -lt $width - 4; $x += 16) {
-            $color = $bitmap.GetPixel($x, 2)
-            if ($color.R -gt 220 -and $color.G -lt 100 -and $color.B -lt 100) {
-                $redSamples++
-            }
-        }
-        return $redSamples
-    } finally {
-        $graphics.Dispose()
-        $bitmap.Dispose()
-    }
-}
-
 function Get-WindowContentStats([IntPtr]$window, [string]$capturePath) {
     $windowRect = New-Object DesktopFighterTrayTest.NativeMethods+Rect
     if (-not [DesktopFighterTrayTest.NativeMethods]::GetWindowRect($window, [ref]$windowRect)) {
@@ -333,7 +309,6 @@ try {
         $enterSettleMilliseconds = 20
     }
     Select-TrayItem $trayPoint $controlMenuIndex "ENTER_CONTROL" $enterSettleMilliseconds
-    $borderBeforeMenu = Get-RedBorderSamples $mainWindow
     $foregroundBeforeMenu = [DesktopFighterTrayTest.NativeMethods]::GetForegroundWindow()
     if ($foregroundBeforeMenu -ne $mainWindow) {
         throw "Desktop Fighter was not focused before reopening its tray menu."
@@ -352,7 +327,6 @@ try {
     Write-Host "TRAY_ITEM_WITH_MENU_OPEN=$($firstItemText.ToString())"
     Start-Sleep -Milliseconds 250
     $trayMenuStillVisible = [DesktopFighterTrayTest.NativeMethods]::IsWindowVisible($controlMenu.Window)
-    $borderWithMenuOpen = Get-RedBorderSamples $mainWindow
     $contentWithMenuOpen = Get-WindowContentStats $mainWindow $capturePaths.MenuOpen
     $windowVisible = [DesktopFighterTrayTest.NativeMethods]::IsWindowVisible($mainWindow)
     $windowIconic = [DesktopFighterTrayTest.NativeMethods]::IsIconic($mainWindow)
@@ -364,7 +338,7 @@ try {
     Start-Sleep -Milliseconds 700
     $contentAfterMenu1000 = Get-WindowContentStats $mainWindow $capturePaths.After1000
 
-    Write-Host "TRAY_MENU_VISIBLE=$trayMenuStillVisible WINDOW_VISIBLE=$windowVisible ICONIC=$windowIconic BORDER_BEFORE=$borderBeforeMenu BORDER_MENU=$borderWithMenuOpen"
+    Write-Host "TRAY_MENU_VISIBLE=$trayMenuStillVisible WINDOW_VISIBLE=$windowVisible ICONIC=$windowIconic"
     Write-Host "CONTENT_BEFORE orange=$($contentBeforeMenu.Orange) dark=$($contentBeforeMenu.Dark) white=$($contentBeforeMenu.White) capture=$($contentBeforeMenu.Capture)"
     Write-Host "CONTENT_MENU orange=$($contentWithMenuOpen.Orange) dark=$($contentWithMenuOpen.Dark) white=$($contentWithMenuOpen.White) capture=$($contentWithMenuOpen.Capture)"
     Write-Host "CONTENT_AFTER_50 orange=$($contentAfterMenu50.Orange) dark=$($contentAfterMenu50.Dark) white=$($contentAfterMenu50.White) capture=$($contentAfterMenu50.Capture)"
@@ -372,11 +346,10 @@ try {
     Write-Host "CONTENT_AFTER_1000 orange=$($contentAfterMenu1000.Orange) dark=$($contentAfterMenu1000.Dark) white=$($contentAfterMenu1000.White) capture=$($contentAfterMenu1000.Capture)"
     $minimumOrange = [Math]::Max(20, $contentBeforeMenu.Orange / 2)
     if (
-        -not $trayMenuStillVisible -or
-        -not $windowVisible -or
-        $windowIconic -or
-        $borderWithMenuOpen -lt [Math]::Max(4, $borderBeforeMenu / 2) -or
-        $contentWithMenuOpen.Orange -lt $minimumOrange -or
+		-not $trayMenuStillVisible -or
+		-not $windowVisible -or
+		$windowIconic -or
+		$contentWithMenuOpen.Orange -lt $minimumOrange -or
         $contentAfterMenu50.Orange -lt $minimumOrange -or
         $contentAfterMenu300.Orange -lt $minimumOrange -or
         $contentAfterMenu1000.Orange -lt $minimumOrange

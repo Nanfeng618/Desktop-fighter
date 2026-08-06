@@ -72,8 +72,3 @@ monitorable = false
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="AttackHitbox"]
 shape = SubResource("RectangleShape2D_attack")
-
-[node name="DebugShape" type="Polygon2D" parent="AttackHitbox"]
-visible = false
-polygon = PackedVector2Array(-24, -17, 24, -17, 24, 17, -24, 17)
-color = Color(1, 0.1, 0.1, 0.35)

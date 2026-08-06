@@ -1,9 +1,6 @@
 extends Node2D
 
 const LOGICAL_WINDOW_HEIGHT := 240.0
-const DEBUG_BORDER_WIDTH := 4.0
-const DEBUG_BORDER_COLOR := Color(1.0, 0.05, 0.05, 1.0)
-const DEBUG_BACKGROUND_COLOR := Color(1.0, 0.0, 0.0, 0.05)
 const WINDOW_INPUT_REAPPLY_DELAY := 0.15
 const MENU_TOGGLE_WINDOW := "toggle_window"
 const MENU_TOGGLE_CONTROL := "toggle_control"
@@ -50,7 +47,6 @@ func _ready() -> void:
 	_apply_control_mode_window_flags()
 	_update_control_menu_feedback()
 	_fighter.set_autonomous_enabled(true)
-	queue_redraw()
 
 
 func _process(_delta: float) -> void:
@@ -59,21 +55,6 @@ func _process(_delta: float) -> void:
 		_last_viewport_size = viewport_size
 		_update_gameplay_layout(viewport_size)
 		_position_control_hint()
-		queue_redraw()
-
-
-func _draw() -> void:
-	var viewport_size := get_viewport_rect().size
-	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
-		return
-
-	draw_rect(Rect2(Vector2.ZERO, viewport_size), DEBUG_BACKGROUND_COLOR, true)
-	var inset := DEBUG_BORDER_WIDTH * 0.5
-	var border_rect := Rect2(
-		Vector2(inset, inset),
-		viewport_size - Vector2(DEBUG_BORDER_WIDTH, DEBUG_BORDER_WIDTH)
-	)
-	draw_rect(border_rect, DEBUG_BORDER_COLOR, false, DEBUG_BORDER_WIDTH)
 
 
 func _exit_tree() -> void:

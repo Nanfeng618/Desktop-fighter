@@ -52,7 +52,6 @@ var _autonomous_action_active := false
 var _random := RandomNumberGenerator.new()
 
 @onready var _attack_hitbox: Area2D = $AttackHitbox
-@onready var _attack_debug_shape: Polygon2D = $AttackHitbox/DebugShape
 
 
 func _ready() -> void:
@@ -302,7 +301,6 @@ func _advance_attack() -> void:
 func _set_attack_phase(phase: StringName) -> void:
 	_attack_phase = phase
 	_attack_frame = 0
-	_attack_debug_shape.visible = _attack_phase == ATTACK_ACTIVE
 
 
 func _cancel_attack() -> void:

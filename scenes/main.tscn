@@ -23,6 +23,7 @@ position = Vector2(128, 236)
 position = Vector2(624, 236)
 
 [node name="StatusPanel" type="ColorRect" parent="."]
+visible = false
 offset_left = 184.0
 offset_top = 166.0
 offset_right = 560.0
