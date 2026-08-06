@@ -1,4 +1,4 @@
-param(
+﻿param(
     [switch]$RapidReopen
 )
 
@@ -42,6 +42,15 @@ public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, S
 
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern System.IntPtr GetForegroundWindow();
+
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool SetForegroundWindow(System.IntPtr window);
+
+[System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+public static extern System.IntPtr GetWindowLongPtr(System.IntPtr window, int index);
+
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern void keybd_event(byte virtualKey, byte scanCode, uint flags, System.UIntPtr extraInfo);
 
 [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
 public static extern System.IntPtr FindWindow(string className, string windowName);
@@ -194,6 +203,24 @@ function Select-TrayItem(
     Write-Host "TRAY_RECT_$itemLabel=$($itemRect.Left),$($itemRect.Top),$($itemRect.Right),$($itemRect.Bottom)"
     Invoke-MouseButton $itemPoint $false
     Start-Sleep -Milliseconds $settleMilliseconds
+}
+
+function Get-TrayItemText(
+    [System.Drawing.Point]$trayPoint,
+    [int]$itemIndex
+) {
+    $popup = Open-TrayMenu $trayPoint
+    $text = New-Object System.Text.StringBuilder 256
+    [void][DesktopFighterTrayTest.NativeMethods]::GetMenuString(
+        $popup.Menu,
+        $itemIndex,
+        $text,
+        256,
+        0x400
+    )
+    [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
+    Start-Sleep -Milliseconds 100
+    return $text.ToString()
 }
 
 function Get-MainWindow([int[]]$processIds) {
@@ -355,6 +382,81 @@ try {
         $contentAfterMenu1000.Orange -lt $minimumOrange
     ) {
         throw "REGRESSION_1 window content disappeared when its focused control mode lost focus to the tray menu."
+    }
+
+    $focusForm = New-Object System.Windows.Forms.Form
+    $focusForm.Text = "Desktop Fighter focus regression probe"
+    $focusForm.Show()
+    [System.Windows.Forms.Application]::DoEvents()
+    [void][DesktopFighterTrayTest.NativeMethods]::SetForegroundWindow($focusForm.Handle)
+    Start-Sleep -Milliseconds 500
+    if ([DesktopFighterTrayTest.NativeMethods]::GetForegroundWindow() -ne $focusForm.Handle) {
+        throw "Focus probe did not take foreground focus from Desktop Fighter."
+    }
+    $suspendedExStyle = [DesktopFighterTrayTest.NativeMethods]::GetWindowLongPtr(
+        $mainWindow,
+        -20
+    ).ToInt64()
+    Write-Host "WINDOW_EXSTYLE_SUSPENDED=0x$($suspendedExStyle.ToString('X'))"
+    if (
+        ($suspendedExStyle -band 0x20) -eq 0 -or
+        ($suspendedExStyle -band 0x08000000) -ne 0
+    ) {
+        throw "REGRESSION_3 focus loss did not apply activatable mouse passthrough."
+    }
+
+    [void][DesktopFighterTrayTest.NativeMethods]::SetForegroundWindow($mainWindow)
+    Start-Sleep -Milliseconds 700
+    if ([DesktopFighterTrayTest.NativeMethods]::GetForegroundWindow() -ne $mainWindow) {
+        throw "REGRESSION_4 suspended Desktop Fighter window could not regain focus."
+    }
+    $resumedExStyle = [DesktopFighterTrayTest.NativeMethods]::GetWindowLongPtr(
+        $mainWindow,
+        -20
+    ).ToInt64()
+    Write-Host "WINDOW_EXSTYLE_RESUMED=0x$($resumedExStyle.ToString('X'))"
+    if (($resumedExStyle -band 0x20) -ne 0) {
+        throw "REGRESSION_5 control mode remained mouse-passthrough after focus returned."
+    }
+    $focusForm.Close()
+    $resumedItemText = Get-TrayItemText $trayPoint $controlMenuIndex
+    Write-Host "TRAY_ITEM_RESUMED=$resumedItemText"
+    if ($resumedItemText -ne "操控中") {
+        throw "REGRESSION_6 control mode did not resume after focus returned."
+    }
+
+    [void][DesktopFighterTrayTest.NativeMethods]::SetForegroundWindow($mainWindow)
+    Start-Sleep -Milliseconds 500
+    if ([DesktopFighterTrayTest.NativeMethods]::GetForegroundWindow() -ne $mainWindow) {
+        throw "Desktop Fighter was not focused before testing Escape."
+    }
+    [DesktopFighterTrayTest.NativeMethods]::keybd_event(0x1B, 0x01, 0, [UIntPtr]::Zero)
+    [DesktopFighterTrayTest.NativeMethods]::keybd_event(0x1B, 0x01, 2, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 700
+    $passiveExStyle = [DesktopFighterTrayTest.NativeMethods]::GetWindowLongPtr(
+        $mainWindow,
+        -20
+    ).ToInt64()
+    Write-Host "WINDOW_EXSTYLE_AFTER_ESCAPE=0x$($passiveExStyle.ToString('X'))"
+    if (
+        ($passiveExStyle -band 0x20) -eq 0 -or
+        ($passiveExStyle -band 0x08000000) -eq 0
+    ) {
+        throw "REGRESSION_7 Escape did not restore passive window input flags."
+    }
+    $escapedItemText = Get-TrayItemText $trayPoint $controlMenuIndex
+    Write-Host "TRAY_ITEM_AFTER_ESCAPE=$escapedItemText"
+    if ($escapedItemText -ne "进入操控") {
+        throw "REGRESSION_8 Escape did not exit control mode to passive."
+    }
+
+    Invoke-MouseButton $trayPoint $false
+    Start-Sleep -Milliseconds 500
+    if (
+        -not [DesktopFighterTrayTest.NativeMethods]::IsWindowVisible($mainWindow) -or
+        [DesktopFighterTrayTest.NativeMethods]::IsIconic($mainWindow)
+    ) {
+        throw "REGRESSION_9 left-clicking the tray icon hid the game window."
     }
 
     Select-TrayItem $trayPoint $windowMenuIndex "HIDE_WINDOW"

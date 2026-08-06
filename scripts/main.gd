@@ -13,7 +13,7 @@ const MENU_QUIT := "quit"
 enum ControlMode {
 	PASSIVE,
 	CONTROLLED,
-	PAUSED,
+	SUSPENDED,
 }
 
 var _tray_indicator_id := -1
@@ -85,7 +85,10 @@ func _notification(what: int) -> void:
 		_hide_window()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if _control_mode == ControlMode.CONTROLLED:
-			_pause_control_mode()
+			_suspend_control_mode()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		if _control_mode == ControlMode.SUSPENDED:
+			_resume_control_mode()
 
 
 func _input(event: InputEvent) -> void:
@@ -265,10 +268,7 @@ func _on_screen_selected(screen_index: Variant) -> void:
 
 func _on_tray_icon_activated(mouse_button: int, _position: Vector2i) -> void:
 	if mouse_button == MOUSE_BUTTON_LEFT:
-		if _window_visible:
-			_hide_window()
-		else:
-			_show_window()
+		_show_window()
 
 
 func _on_tray_menu_selected(action: Variant) -> void:
@@ -292,10 +292,10 @@ func _toggle_window() -> void:
 
 func _toggle_control_mode() -> void:
 	match _control_mode:
-		ControlMode.PASSIVE, ControlMode.PAUSED:
+		ControlMode.PASSIVE:
 			_enter_control_mode()
-		ControlMode.CONTROLLED:
-			_pause_control_mode()
+		ControlMode.SUSPENDED:
+			_focus_control_window()
 
 
 func _enter_control_mode() -> void:
@@ -311,16 +311,28 @@ func _enter_control_mode() -> void:
 	print("Desktop Fighter control mode: controlled")
 
 
-func _pause_control_mode() -> void:
+func _suspend_control_mode() -> void:
 	if _control_mode != ControlMode.CONTROLLED:
 		return
 
 	_release_control_input()
-	_control_mode = ControlMode.PAUSED
+	_control_mode = ControlMode.SUSPENDED
 	_apply_control_mode_window_flags()
-	_show_control_hint("操控已暂停 · 从托盘选择“继续操控”")
+	_show_control_hint("操控暂时停止 · 切回窗口后自动恢复")
 	_update_control_menu_feedback()
-	print("Desktop Fighter control mode: paused")
+	print("Desktop Fighter control mode: suspended")
+
+
+func _resume_control_mode() -> void:
+	if _control_mode != ControlMode.SUSPENDED:
+		return
+
+	_control_mode = ControlMode.CONTROLLED
+	_fighter.set_control_enabled(true)
+	_apply_control_mode_window_flags()
+	_show_control_hint("操控已恢复 · 请重新按键")
+	_update_control_menu_feedback()
+	print("Desktop Fighter control mode: controlled (resumed)")
 
 
 func _exit_control_mode() -> void:
@@ -379,13 +391,19 @@ func _update_gameplay_layout(viewport_size: Vector2) -> void:
 
 func _apply_control_mode_window_flags() -> void:
 	var is_controlled := _control_mode == ControlMode.CONTROLLED
+	var can_receive_focus := _control_mode != ControlMode.PASSIVE
 	DisplayServer.window_set_mouse_passthrough(PackedVector2Array())
 	DisplayServer.window_set_flag(
 		DisplayServer.WINDOW_FLAG_MOUSE_PASSTHROUGH,
 		not is_controlled
 	)
-	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, not is_controlled)
-	_apply_native_window_input_mode("interactive" if is_controlled else "passthrough")
+	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, not can_receive_focus)
+	var native_mode := "passthrough"
+	if is_controlled:
+		native_mode = "interactive"
+	elif _control_mode == ControlMode.SUSPENDED:
+		native_mode = "suspended"
+	_apply_native_window_input_mode(native_mode)
 
 
 func _apply_native_window_input_mode(mode: String) -> void:
@@ -418,12 +436,19 @@ func _update_control_menu_feedback() -> void:
 
 	if _toggle_control_item_index >= 0:
 		var control_action_text := "进入操控"
+		var control_action_disabled := false
 		match _control_mode:
 			ControlMode.CONTROLLED:
-				control_action_text = "暂停操控"
-			ControlMode.PAUSED:
-				control_action_text = "继续操控"
+				control_action_text = "操控中"
+				control_action_disabled = true
+			ControlMode.SUSPENDED:
+				control_action_text = "切回操控"
 		NativeMenu.set_item_text(_tray_menu, _toggle_control_item_index, control_action_text)
+		NativeMenu.set_item_disabled(
+			_tray_menu,
+			_toggle_control_item_index,
+			control_action_disabled
+		)
 
 	if _exit_control_item_index >= 0:
 		NativeMenu.set_item_disabled(
@@ -463,8 +488,8 @@ func _refresh_status_label(display_scale: float = -1.0) -> void:
 	match _control_mode:
 		ControlMode.CONTROLLED:
 			mode_text = "操控中"
-		ControlMode.PAUSED:
-			mode_text = "操控暂停"
+		ControlMode.SUSPENDED:
+			mode_text = "操控暂时停止"
 
 	_status_label.text = "显示器 %d · 240 逻辑像素 · %.0f%% 缩放 · %s" % [
 		_target_screen + 1,
@@ -526,8 +551,8 @@ func _update_tray_tooltip() -> void:
 	match _control_mode:
 		ControlMode.CONTROLLED:
 			control_text = "操控中"
-		ControlMode.PAUSED:
-			control_text = "操控暂停"
+		ControlMode.SUSPENDED:
+			control_text = "操控暂时停止"
 
 	DisplayServer.status_indicator_set_tooltip(
 		_tray_indicator_id,

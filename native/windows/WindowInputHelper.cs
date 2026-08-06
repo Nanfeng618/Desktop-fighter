@@ -64,7 +64,7 @@ internal static class WindowInputHelper
     {
         if (args.Length != 2)
         {
-            Console.Error.WriteLine("Usage: WindowInputHelper <pid> <passthrough|interactive>");
+            Console.Error.WriteLine("Usage: WindowInputHelper <pid> <passthrough|suspended|interactive>");
             return 2;
         }
 
@@ -75,20 +75,15 @@ internal static class WindowInputHelper
             return 2;
         }
 
-        bool passthrough;
-        if (args[1] == "passthrough")
-        {
-            passthrough = true;
-        }
-        else if (args[1] == "interactive")
-        {
-            passthrough = false;
-        }
-        else
+        string mode = args[1];
+        if (mode != "passthrough" && mode != "suspended" && mode != "interactive")
         {
             Console.Error.WriteLine("Invalid mode.");
             return 2;
         }
+
+        bool mousePassthrough = mode != "interactive";
+        bool preventActivation = mode == "passthrough";
 
         Process process;
         try
@@ -123,13 +118,22 @@ internal static class WindowInputHelper
         }
 
         long style = GetWindowLongPtr(targetWindow, GwlExStyle).ToInt64();
-        if (passthrough)
+        style |= WsExLayered;
+        if (mousePassthrough)
         {
-            style |= WsExLayered | WsExTransparent | WsExNoActivate;
+            style |= WsExTransparent;
         }
         else
         {
-            style &= ~(WsExTransparent | WsExNoActivate);
+            style &= ~WsExTransparent;
+        }
+        if (preventActivation)
+        {
+            style |= WsExNoActivate;
+        }
+        else
+        {
+            style &= ~WsExNoActivate;
         }
 
         SetWindowLongPtr(targetWindow, GwlExStyle, new IntPtr(style));
@@ -158,7 +162,7 @@ internal static class WindowInputHelper
             return 7;
         }
 
-        Console.WriteLine(passthrough ? "passthrough" : "interactive");
+        Console.WriteLine(mode);
         return 0;
     }
 
