@@ -1,0 +1,71 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://scenes/fighter.tscn" id="2_fighter"]
+[ext_resource type="PackedScene" path="res://scenes/training_dummy.tscn" id="3_dummy"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_ground"]
+size = Vector2(960, 4)
+
+[node name="Main" type="Node2D"]
+script = ExtResource("1_main")
+
+[node name="Ground" type="StaticBody2D" parent="."]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Ground"]
+position = Vector2(480, 238)
+shape = SubResource("RectangleShape2D_ground")
+
+[node name="Fighter" parent="." instance=ExtResource("2_fighter")]
+position = Vector2(128, 236)
+
+[node name="TrainingDummy" parent="." instance=ExtResource("3_dummy")]
+position = Vector2(624, 236)
+
+[node name="StatusPanel" type="ColorRect" parent="."]
+offset_left = 184.0
+offset_top = 166.0
+offset_right = 560.0
+offset_bottom = 222.0
+color = Color(0.0705882, 0.0823529, 0.109804, 0.9)
+mouse_filter = 2
+
+[node name="Label" type="Label" parent="StatusPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "阶段 2 · 正在计算显示器工作区"
+horizontal_alignment = 1
+vertical_alignment = 1
+mouse_filter = 2
+
+[node name="LayoutTimer" type="Timer" parent="."]
+wait_time = 1.0
+autostart = true
+
+[node name="ControlHint" type="ColorRect" parent="."]
+visible = false
+z_index = 90
+offset_right = 620.0
+offset_bottom = 56.0
+color = Color(0.0705882, 0.0823529, 0.109804, 0.94)
+mouse_filter = 2
+
+[node name="Label" type="Label" parent="ControlHint"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "操控状态提示"
+horizontal_alignment = 1
+vertical_alignment = 1
+mouse_filter = 2
+
+[node name="HintTimer" type="Timer" parent="."]
+wait_time = 2.0
+one_shot = true

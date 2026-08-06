@@ -1,0 +1,38 @@
+; Engine configuration file.
+; Prefer editing this file from the Godot editor after the initial bootstrap.
+
+config_version=5
+
+[application]
+
+config/name="Desktop Fighter"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://assets/tray_icon.svg"
+config/auto_accept_quit=false
+
+[display]
+
+[display/window]
+
+size/viewport_width=960
+size/viewport_height=240
+size/window_width_override=960
+size/window_height_override=240
+size/resizable=false
+per_pixel_transparency/allowed=true
+per_pixel_transparency/enabled=true
+window_mode=0
+
+[display/window/flags]
+
+borderless=true
+always_on_top=true
+transparent=true
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0, 0, 0, 0)
+textures/default_filters/use_nearest_mipmap_filter=false

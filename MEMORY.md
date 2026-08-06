@@ -1,0 +1,90 @@
+# Desktop Fighter：新对话记忆
+
+> 新对话先阅读本文件和当前代码。项目位于 `E:\code\desktop-fighter`。
+
+## 目标与技术
+
+- 目标：Windows 桌面底部的小型 2D 像素沙盒角色；重点是恶搞动作、桌面互动和轻量攻击，不做传统胜负格斗。
+- 技术：Godot 4.7.1、GDScript、Windows 原生 C# helper。
+- 当前进度：窗口规则、角色控制、`J/K/L` 恶搞动作已完成；PASSIVE 自主微动作已接通。
+
+## 已确认规则
+
+- 窗口占满目标显示器工作区宽度，固定 **240 逻辑像素高**，贴在任务栏上方；已取消“屏幕高度 20%”。
+- 窗口不可拖拽、不可跨显示器拖动；托盘菜单选择目标显示器。
+- 通过右键托盘菜单进入操控，不通过右键角色进入。
+- 非操控/暂停：画面可见、鼠标穿透、不抢键盘焦点。
+- 操控失焦自动暂停；`Esc` 退出操控。
+- 键位：`A/D` 移动、`Space` 跳跃、`J` 文件挥击、`K` 下跪磕头、`L` 仰头大笑。
+- `K` 是 toggle 持续动作：按一次循环磕头，再按一次退出；移动、跳跃、攻击、L、失焦也会打断。
+- `L` 是约 1.2 秒的一次性嘲讽：上半身后仰、双手上举、仰头大笑；可被移动、跳跃、攻击和失焦打断。
+- `K/L` 是表现动作，不生成 Hitbox；当前无需正式美术，继续用简单元素验证。
+- 自主微动作仅在窗口可见的 `PASSIVE` 触发，默认间隔 4～9 秒；当前包含左右张望、打瞌睡冒 `Z`、文件扇风。
+- 进入 `CONTROLLED` 立即取消自主动作并回待机；`PAUSED` 和隐藏窗口不触发、不计时。
+- 不做地面背景；角色落脚线与任务栏上沿固定保留 4 px 安全间距。
+
+## 已完成
+
+1. 透明、无边框、不可缩放、置顶窗口；托盘显示/隐藏/退出。
+2. 目标显示器工作区布局；窗口底部对齐；托盘切换显示器。
+3. `PASSIVE / CONTROLLED / PAUSED` 状态及托盘进入、暂停、继续、退出操控。
+4. 非操控/暂停时的跨进程鼠标穿透，已自动和人工验收通过。
+5. 当前保留 4 px 红色内边框和 5% 红底用于测试，正式视觉阶段移除。
+6. 独立 `FighterController`：仅在 `CONTROLLED` 接收 `A/D/Space/J/K/L`；支持移动、跳跃、动作和窗口水平边界。
+7. 暂停、失焦、退出操控都会清空方向、跳跃和特殊动作输入；继续操控后需要新的按键事件。
+8. 动画状态已接通：`idle / run / jump / attack / kowtow / laugh`；当前由程序化形变、文件和手臂多边形表现。
+9. `J` 地面普通攻击：6 帧 startup、4 帧 active、10 帧 recovery；攻击期间锁定移动/跳跃，active 阶段显示红色 Hitbox。
+10. 黑色长方体训练假人：内部保留 100 点测试耐久、Hurtbox、每拳扣减 10 点、白色受击闪烁和击退；该数值只服务自动化断言，不属于生命值系统，单次攻击不可重复命中同一目标。
+11. 失焦/暂停会取消正在进行的攻击，防止非操控状态在后台造成命中。
+12. PASSIVE 自主调度封装在 `FighterController`，主状态机只负责按模式和窗口可见性开关。
+
+## 鼠标穿透结论（不要重踩）
+
+- Godot `WINDOW_FLAG_MOUSE_PASSTHROUGH` 不能可靠地把点击传给其他进程。
+- `window_set_mouse_passthrough()` 多边形会裁剪可见画面；区域放在窗口外会让整个角色消失。
+- 只添加 `WS_EX_TRANSPARENT / WS_EX_NOACTIVATE` 仍然无效。
+- 正确方案：`WindowInputHelper.exe` 调用 `SetLayeredWindowAttributes(..., 255)` 初始化 layered window，再按操控状态切换扩展样式。
+
+## 托盘与恢复窗口结论（不要重踩）
+
+- `DisplayServer.window_set_mode(WINDOW_MODE_WINDOWED)` 从最小化恢复时，Win32 的 `WS_EX_LAYERED / WS_EX_TRANSPARENT` 可能被重写，即使 Godot 内部 flag 仍认为已设置。
+- `_show_window()` 必须在恢复和前台化后立即重应用当前输入模式，并在 150ms 后再按执行时的当前模式补一次，覆盖异步样式重写。
+- 进入操控不能使用固定 100ms 的延迟聚焦；它会与快速重开托盘菜单发生抢焦竞争。当前改为下一帧 `call_deferred` 聚焦。这个修复只针对菜单抢焦，不代表下述窗口白屏问题已解决。
+
+## 已知非阻断问题
+
+- 人工复现：进入 `CONTROLLED`、主窗口仍有焦点时，首次右键托盘图标可能让窗口变白且内容消失；若先点击任务栏或其他程序，再右键托盘则正常。
+- 当前 Windows 导出包的自动化未复现白屏。脚本已确认右键前主窗口为前台，并检查菜单打开、关闭后 50ms、300ms、1s 的角色橙色像素；普通和 `-RapidReopen` 路径均保持可见。因此此问题仍为“人工报告、自动化未复现”，不能标记为已修复。
+- 继续诊断前先确认复现时的启动方式：编辑器直接运行与 `builds/windows/desktop-fighter.exe` 的原生 helper 路径不同。
+- 托盘图标左键当前会直接切换显示/隐藏（`_on_tray_icon_activated`），但该快捷行为不在已确认需求中。暂时不改语义，后续明确决定保留或删除。
+
+## 构建与测试
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build_dev.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\test_fighter_controller.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\test_gameplay.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\test_click_through.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\test_tray_window_states.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\test_tray_window_states.ps1 -RapidReopen
+```
+
+- 角色控制测试当前结果：14 项通过（移动、跳跃、K 持续/切换、L 时长/自动结束、自主动作启动/操控取消、水平边界）。
+- 战斗测试当前结果：10 项通过（前摇不伤害、active 单次命中、暂停取消攻击、禁止后台命中及 K/L 冲突）。
+- 穿透测试当前结果：`PROBE_PASS lower window received click`。
+- 托盘回归当前结果：隐藏→显示后的窗口样式和跨进程点击已通过；聚焦状态右键托盘的内容像素自动检查也通过，但人工报告的偶发白屏仍未复现、未解决。
+- `desktop-fighter.exe`、`.pck`、`WindowInputHelper.exe` 必须放在同一目录，不能只复制主 EXE。
+
+## 当前边界与下一步
+
+- 已有最小攻击/受击判定；不规划生命值 UI、胜负、真正对手、AI 或回合系统。训练假人的内部数值只用于测试。
+- 当前产品主线是恶搞沙盒角色动作，不是扩建传统格斗系统。
+- `K/L` 已有明确动作语义但仍是几何占位，美术素材等轮廓和节奏确认后再接入。
+- 隐藏窗口目前通过最小化实现，未来可再改成真正的仅托盘隐藏。
+- 下一步先人工验收自主动作的频率、辨识度和打断是否自然；之后再决定扩充装死、装忙、甩锅等动作。命中反馈与输入缓冲只作为优化支线。
+
+## 新对话开场
+
+```text
+请先阅读 E:\code\desktop-fighter\MEMORY.md 并检查当前代码。主线是恶搞沙盒角色动作；先根据人工反馈调整 K 磕头、L 大笑和 J 文件挥击，不要擅自扩展生命值、对手 AI、胜负或传统回合系统，也不要修改已确认的桌面输入规则。
+```

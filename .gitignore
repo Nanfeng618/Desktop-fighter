@@ -1,0 +1,12 @@
+# Godot generated files
+.godot/
+.tools/
+
+# Builds
+builds/
+
+# Editor and OS files
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini

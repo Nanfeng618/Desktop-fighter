@@ -1,0 +1,79 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/fighter_controller.gd" id="1_controller"]
+[ext_resource type="Script" path="res://scripts/fighter_visual.gd" id="2_visual"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_fighter"]
+size = Vector2(48, 80)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_attack"]
+size = Vector2(48, 34)
+
+[node name="Fighter" type="CharacterBody2D"]
+script = ExtResource("1_controller")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -40)
+shape = SubResource("RectangleShape2D_fighter")
+
+[node name="Visual" type="Node2D" parent="."]
+script = ExtResource("2_visual")
+
+[node name="Body" type="Polygon2D" parent="Visual"]
+polygon = PackedVector2Array(-32, -32, 0, -80, 32, -32, 16, -32, 16, 0, -16, 0, -16, -32)
+color = Color(0.976471, 0.596078, 0.239216, 1)
+
+[node name="EyeLeft" type="Polygon2D" parent="Visual/Body"]
+polygon = PackedVector2Array(-12, -61, -7, -61, -7, -56, -12, -56)
+color = Color(0.105882, 0.117647, 0.145098, 1)
+
+[node name="EyeRight" type="Polygon2D" parent="Visual/Body"]
+polygon = PackedVector2Array(3, -61, 8, -61, 8, -56, 3, -56)
+color = Color(0.105882, 0.117647, 0.145098, 1)
+
+[node name="FileProp" type="Polygon2D" parent="Visual"]
+visible = false
+position = Vector2(22, -48)
+polygon = PackedVector2Array(-10, -14, 10, -14, 10, 14, -10, 14)
+color = Color(0.94, 0.92, 0.78, 1)
+
+[node name="LaughArms" type="Node2D" parent="Visual"]
+visible = false
+
+[node name="Left" type="Polygon2D" parent="Visual/LaughArms"]
+polygon = PackedVector2Array(-17, -48, -34, -73, -28, -78, -9, -55)
+color = Color(0.976471, 0.596078, 0.239216, 1)
+
+[node name="Right" type="Polygon2D" parent="Visual/LaughArms"]
+polygon = PackedVector2Array(17, -48, 34, -73, 28, -78, 9, -55)
+color = Color(0.976471, 0.596078, 0.239216, 1)
+
+[node name="KowtowArms" type="Polygon2D" parent="Visual"]
+visible = false
+polygon = PackedVector2Array(7, -29, 37, -12, 34, -5, 3, -18)
+color = Color(0.976471, 0.596078, 0.239216, 1)
+
+[node name="SleepMark" type="Label" parent="Visual"]
+visible = false
+z_index = 3
+offset_left = 16.0
+offset_top = -104.0
+offset_right = 40.0
+offset_bottom = -76.0
+theme_override_colors/font_color = Color(0.75, 0.86, 1, 1)
+theme_override_font_sizes/font_size = 18
+text = "Z"
+
+[node name="AttackHitbox" type="Area2D" parent="."]
+position = Vector2(48, -48)
+collision_layer = 0
+collision_mask = 4
+monitorable = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="AttackHitbox"]
+shape = SubResource("RectangleShape2D_attack")
+
+[node name="DebugShape" type="Polygon2D" parent="AttackHitbox"]
+visible = false
+polygon = PackedVector2Array(-24, -17, 24, -17, 24, 17, -24, 17)
+color = Color(1, 0.1, 0.1, 0.35)
