@@ -30,6 +30,7 @@ var _gameplay_layout_initialized := false
 @onready var _fighter: CharacterBody2D = $Fighter
 @onready var _training_dummy: CharacterBody2D = $TrainingDummy
 @onready var _ground_collision: CollisionShape2D = $Ground/CollisionShape2D
+@onready var _test_background: ColorRect = $TestBackground
 @onready var _status_label: Label = $StatusPanel/Label
 @onready var _layout_timer: Timer = $LayoutTimer
 @onready var _control_hint: ColorRect = $ControlHint
@@ -337,6 +338,9 @@ func _release_control_input() -> void:
 func _update_gameplay_layout(viewport_size: Vector2) -> void:
 	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
 		return
+
+	_test_background.position = Vector2.ZERO
+	_test_background.size = viewport_size
 
 	const GROUND_HEIGHT := 4.0
 	const DUMMY_HALF_WIDTH := 20.0

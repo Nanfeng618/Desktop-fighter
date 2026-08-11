@@ -1,0 +1,31 @@
+{
+  "frameCount": 4,
+  "frameSize": [384, 512],
+  "sheetSize": [1536, 512],
+  "sourceSheetSize": [1774, 887],
+  "sourceColumns": [
+    [82, 455],
+    [555, 855],
+    [942, 1268],
+    [1343, 1663]
+  ],
+  "sourceBboxes": [
+    [82, 206, 456, 741],
+    [555, 275, 856, 740],
+    [942, 206, 1269, 740],
+    [1343, 204, 1664, 668]
+  ],
+  "runtimeBboxes": [
+    [20, 8, 364, 500],
+    [54, 71, 331, 499],
+    [42, 8, 343, 499],
+    [44, 6, 339, 433]
+  ],
+  "runtimeScale": 0.26,
+  "uniformSourceScale": 0.92,
+  "rootBaselineY": 500,
+  "airborneFrame": 4,
+  "airborneFeetY": 433,
+  "playbackFps": 10.0,
+  "normalization": "uniform_scale_preserve_input_character_proportions_fixed_384x512_canvas"
+}
