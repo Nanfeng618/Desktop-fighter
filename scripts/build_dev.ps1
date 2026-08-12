@@ -1,8 +1,10 @@
 $ErrorActionPreference = "Stop"
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$godotExe = Join-Path $projectRoot ".tools\godot-4.7.1\Godot_v4.7.1-stable_win64.exe"
-$godotConsoleExe = Join-Path $projectRoot ".tools\godot-4.7.1\Godot_v4.7.1-stable_win64_console.exe"
+$godotVersion = "4.7.1"
+$godotDirectory = Join-Path $projectRoot ".tools\godot-$godotVersion"
+$godotExe = Join-Path $godotDirectory "Godot_v4.7.1-stable_win64.exe"
+$godotConsoleExe = Join-Path $godotDirectory "Godot_v4.7.1-stable_win64_console.exe"
 $buildDirectory = Join-Path $projectRoot "builds\windows"
 $packPath = Join-Path $buildDirectory "desktop-fighter.pck"
 $runtimePath = Join-Path $buildDirectory "desktop-fighter.exe"
@@ -11,7 +13,21 @@ $helperPath = Join-Path $buildDirectory "WindowInputHelper.exe"
 $csharpCompiler = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 
 if (-not (Test-Path -LiteralPath $godotExe) -or -not (Test-Path -LiteralPath $godotConsoleExe)) {
-    throw "Godot 4.7.1 portable runtime was not found under .tools/godot-4.7.1."
+    $downloadUrl = "https://github.com/godotengine/godot/releases/download/$godotVersion-stable/Godot_v$godotVersion-stable_win64.exe.zip"
+    $archivePath = Join-Path $projectRoot ".tools\Godot_v$godotVersion-stable_win64.exe.zip"
+
+    Write-Host "Downloading Godot $godotVersion (first run only)..."
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $archivePath) | Out-Null
+    Invoke-WebRequest -Uri $downloadUrl -OutFile $archivePath
+
+    Write-Host "Preparing Godot..."
+    New-Item -ItemType Directory -Force -Path $godotDirectory | Out-Null
+    Expand-Archive -LiteralPath $archivePath -DestinationPath $godotDirectory -Force
+    Remove-Item -LiteralPath $archivePath -Force
+}
+
+if (-not (Test-Path -LiteralPath $godotExe) -or -not (Test-Path -LiteralPath $godotConsoleExe)) {
+    throw "Godot $godotVersion could not be prepared under .tools/godot-$godotVersion."
 }
 
 if (-not (Test-Path -LiteralPath $csharpCompiler)) {
