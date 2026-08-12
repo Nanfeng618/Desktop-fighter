@@ -1,0 +1,74 @@
+name: Windows Build
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Windows package
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    env:
+      GODOT_VERSION: "4.7.1"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Cache Godot runtime
+        uses: actions/cache@v6.1.0
+        with:
+          path: .tools/godot-${{ env.GODOT_VERSION }}
+          key: ${{ runner.os }}-godot-${{ env.GODOT_VERSION }}
+
+      - name: Build Windows package
+        shell: powershell
+        run: ./scripts/build_dev.ps1
+
+      - name: Create downloadable archive
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -Path builds/windows/* -DestinationPath dist/Desktop-Fighter-Windows-x64.zip -Force
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: desktop-fighter-windows
+          path: dist/Desktop-Fighter-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v8.0.1
+        with:
+          name: desktop-fighter-windows
+          path: release
+
+      - name: Publish release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME release/Desktop-Fighter-Windows-x64.zip --verify-tag --generate-notes --title "Desktop Fighter $env:GITHUB_REF_NAME"
