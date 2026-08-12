@@ -11,6 +11,12 @@
 
 不要直接打开 `builds/windows/desktop-fighter.exe`：它是上一次构建的成品，可能比刚拉下来的源码旧。首次下载需要网络；之后可离线构建和启动。
 
+## 下载自动构建包
+
+推送到 `main` 或提交 Pull Request 后，GitHub Actions 会自动构建 Windows 压缩包，可从对应工作流运行的 Artifacts 区域下载，保留 14 天。
+
+推送形如 `v0.1.0` 的版本标签时，同一工作流还会自动创建 GitHub Release，并附上 `Desktop-Fighter-Windows-x64.zip`。解压后直接运行 `desktop-fighter.exe`，不要单独移动或删除同目录下的 `.pck` 和辅助程序。
+
 Windows 透明桌面沙盒角色原型。当前处于角色动作与互动验证阶段。
 
 ## 当前能力
