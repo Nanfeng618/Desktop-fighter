@@ -13,9 +13,21 @@ func _run() -> void:
 	_test_target_visual_heights()
 	_test_retina_window_heights()
 	_test_small_screen_limits()
+	_test_initial_actor_centering()
 	_test_invalid_tier_fallback()
 	_test_preferences_round_trip()
 	_finish()
+
+
+func _test_initial_actor_centering() -> void:
+	_expect(
+		is_equal_approx(DisplayLayout.get_centered_actor_x(576.0, 64.0), 288.0),
+		"应用启动后人物应位于可活动区域水平正中"
+	)
+	_expect(
+		is_equal_approx(DisplayLayout.get_centered_actor_x(40.0, 64.0), 32.0),
+		"极窄窗口中人物初始位置仍不得越过左边界"
+	)
 
 
 func _test_target_visual_heights() -> void:

@@ -4,6 +4,7 @@
 
 # Builds
 builds/
+dist/
 
 # Editor and OS files
 .vscode/
@@ -16,4 +17,6 @@ Desktop.ini
 *.import
 
 # Internal artwork review material (not used at runtime)
+art-review/
 assets/fighter/businessman/*-review/
+tmp/

@@ -3,16 +3,14 @@ extends CharacterBody2D
 
 signal animation_state_changed(state: StringName)
 signal landed
+signal blink_started(origin: Vector2, destination: Vector2, facing: float)
 
 const ANIMATION_IDLE := &"idle"
 const ANIMATION_RUN := &"run"
 const ANIMATION_JUMP := &"jump"
 const ANIMATION_ATTACK := &"attack"
-const ANIMATION_KOWTOW := &"kowtow"
-const ANIMATION_LAUGH := &"laugh"
-const ANIMATION_LOOK_AROUND := &"look_around"
-const ANIMATION_DOZE := &"doze"
-const ANIMATION_FAN_FILE := &"fan_file"
+const ANIMATION_BLINK := &"blink"
+const ANIMATION_KNEEL := &"kneel"
 
 const ATTACK_IDLE := &"idle"
 const ATTACK_ACTIVE := &"active"
@@ -24,12 +22,8 @@ const ATTACK_STEP_STRIKES := [0, -1, 1, -1, 2, -1]
 @export var move_speed := 260.0
 @export var gravity_acceleration := 1400.0
 @export var jump_speed := 520.0
-@export var laugh_duration := 1.2
-@export var autonomous_delay_min := 4.0
-@export var autonomous_delay_max := 9.0
-@export var look_around_duration := 1.4
-@export var doze_duration := 2.2
-@export var fan_file_duration := 1.8
+@export var blink_distance := 120.0
+@export var blink_duration := 0.2
 @export var attack_damage := 10
 @export var attack_knockback := Vector2(220.0, -80.0)
 
@@ -48,37 +42,18 @@ var _attack_step := 0
 var _attack_step_frame := 0
 var _attack_strike_index := -1
 var _hit_target_ids: Dictionary = {}
-var _autonomous_enabled := false
-var _autonomous_wait_remaining := 0.0
-var _autonomous_action_active := false
-var _random := RandomNumberGenerator.new()
 var _jump_in_progress := false
 
 @onready var _attack_hitbox: Area2D = $AttackHitbox
-
-
-func _ready() -> void:
-	_random.randomize()
+@onready var _speech_bubble: FighterDialogue = $SpeechBubble
 
 
 func set_control_enabled(enabled: bool) -> void:
 	if enabled:
-		_disable_autonomous_behavior()
 		release_input()
 	_control_enabled = enabled
 	if not enabled:
 		release_input()
-
-
-func set_autonomous_enabled(enabled: bool) -> void:
-	if not enabled:
-		_disable_autonomous_behavior()
-		return
-
-	_control_enabled = false
-	release_input()
-	_autonomous_enabled = true
-	_schedule_next_autonomous_action()
 
 
 func release_input() -> void:
@@ -94,6 +69,14 @@ func release_input() -> void:
 
 func get_animation_state() -> StringName:
 	return _animation_state
+
+
+func set_dialogue_enabled(enabled: bool) -> void:
+	_speech_bubble.set_dialogue_enabled(enabled)
+
+
+func is_dialogue_enabled() -> bool:
+	return _speech_bubble.is_dialogue_enabled()
 
 
 func get_attack_phase() -> StringName:
@@ -143,10 +126,15 @@ func _input(event: InputEvent) -> void:
 				_jump_requested = true
 		KEY_K:
 			if key_event.pressed and not key_event.echo and _attack_phase == ATTACK_IDLE:
-				_toggle_kowtow_action()
+				_start_blink_action()
 		KEY_L:
-			if key_event.pressed and not key_event.echo and _attack_phase == ATTACK_IDLE:
-				_start_one_shot_action(ANIMATION_LAUGH, laugh_duration)
+			if (
+				key_event.pressed
+				and not key_event.echo
+				and _attack_phase == ATTACK_IDLE
+				and is_on_floor()
+			):
+				_toggle_kneel_action()
 		KEY_J:
 			if key_event.pressed and not key_event.echo:
 				_cancel_expression_action()
@@ -164,7 +152,12 @@ func _physics_process(delta: float) -> void:
 
 	velocity.x = (
 		direction * move_speed
-		if _control_enabled and _attack_phase == ATTACK_IDLE and _persistent_action.is_empty()
+		if (
+			_control_enabled
+			and _attack_phase == ATTACK_IDLE
+			and _persistent_action.is_empty()
+			and not _is_blink_active()
+		)
 		else 0.0
 	)
 	if not is_on_floor():
@@ -183,7 +176,7 @@ func _physics_process(delta: float) -> void:
 	position.x = clampf(position.x, _horizontal_bounds.x, _horizontal_bounds.y)
 	_attack_hitbox.position.x = _facing * 48.0
 	_advance_attack()
-	_advance_one_shot_and_autonomous_actions(delta)
+	_advance_one_shot_action(delta)
 	_update_locomotion_animation()
 
 
@@ -213,12 +206,38 @@ func _start_one_shot_action(state: StringName, duration: float) -> void:
 	_set_animation_state(state)
 
 
-func _toggle_kowtow_action() -> void:
+func _start_blink_action() -> void:
+	if _is_blink_active():
+		return
+
+	var direction := float(int(_move_right_pressed) - int(_move_left_pressed))
+	if is_zero_approx(direction):
+		direction = -_facing
+	else:
+		_facing = signf(direction)
+
+	_cancel_expression_action()
+	velocity.x = 0.0
+	var origin := global_position
+	position.x = clampf(
+		position.x + direction * blink_distance,
+		_horizontal_bounds.x,
+		_horizontal_bounds.y
+	)
+	blink_started.emit(origin, global_position, _facing)
+	_start_one_shot_action(ANIMATION_BLINK, blink_duration)
+
+
+func _is_blink_active() -> bool:
+	return _animation_state == ANIMATION_BLINK and _one_shot_action_remaining > 0.0
+
+
+func _toggle_kneel_action() -> void:
 	_one_shot_action_remaining = 0.0
-	if _persistent_action == ANIMATION_KOWTOW:
+	if _persistent_action == ANIMATION_KNEEL:
 		_persistent_action = StringName()
 	else:
-		_persistent_action = ANIMATION_KOWTOW
+		_persistent_action = ANIMATION_KNEEL
 	_set_animation_state(
 		ANIMATION_IDLE if _persistent_action.is_empty() else _persistent_action
 	)
@@ -227,59 +246,12 @@ func _toggle_kowtow_action() -> void:
 func _cancel_expression_action() -> void:
 	_persistent_action = StringName()
 	_one_shot_action_remaining = 0.0
-	_autonomous_action_active = false
 
 
-func _advance_one_shot_and_autonomous_actions(delta: float) -> void:
-	if _one_shot_action_remaining > 0.0:
-		_one_shot_action_remaining = maxf(0.0, _one_shot_action_remaining - delta)
-		if _one_shot_action_remaining > 0.0:
-			return
-		if _autonomous_action_active:
-			_autonomous_action_active = false
-			_schedule_next_autonomous_action()
-
-	if (
-		not _autonomous_enabled
-		or _autonomous_action_active
-		or not _persistent_action.is_empty()
-		or _attack_phase != ATTACK_IDLE
-		or not is_on_floor()
-	):
+func _advance_one_shot_action(delta: float) -> void:
+	if _one_shot_action_remaining <= 0.0:
 		return
-
-	_autonomous_wait_remaining = maxf(0.0, _autonomous_wait_remaining - delta)
-	if is_zero_approx(_autonomous_wait_remaining):
-		_start_random_autonomous_action()
-
-
-func _start_random_autonomous_action() -> void:
-	var state := ANIMATION_LOOK_AROUND
-	var duration := look_around_duration
-	match _random.randi_range(0, 2):
-		1:
-			state = ANIMATION_DOZE
-			duration = doze_duration
-		2:
-			state = ANIMATION_FAN_FILE
-			duration = fan_file_duration
-
-	_start_one_shot_action(state, duration)
-	_autonomous_action_active = true
-
-
-func _schedule_next_autonomous_action() -> void:
-	var minimum := minf(autonomous_delay_min, autonomous_delay_max)
-	var maximum := maxf(autonomous_delay_min, autonomous_delay_max)
-	_autonomous_wait_remaining = _random.randf_range(maxf(0.0, minimum), maxf(0.0, maximum))
-
-
-func _disable_autonomous_behavior() -> void:
-	_autonomous_enabled = false
-	_autonomous_wait_remaining = 0.0
-	if _autonomous_action_active:
-		_cancel_expression_action()
-		_update_locomotion_animation()
+	_one_shot_action_remaining = maxf(0.0, _one_shot_action_remaining - delta)
 
 
 func _can_start_attack() -> bool:

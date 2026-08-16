@@ -10,6 +10,7 @@ if (-not (Test-Path -LiteralPath $godotConsoleExe)) {
 $testScripts = @(
     "res://tests/display_layout_test.gd",
     "res://tests/fighter_controller_test.gd",
+    "res://tests/fighter_dialogue_test.gd",
     "res://tests/combat_test.gd"
 )
 

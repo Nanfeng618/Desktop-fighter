@@ -21,6 +21,15 @@ const SIZE_TIER_TARGET_HEIGHTS := {
 }
 
 
+static func get_centered_actor_x(viewport_width: float, actor_width: float) -> float:
+	var actor_half_width := maxf(0.0, actor_width * 0.5)
+	return clampf(
+		viewport_width * 0.5,
+		actor_half_width,
+		maxf(actor_half_width, viewport_width - actor_half_width)
+	)
+
+
 static func normalize_size_tier(value: Variant) -> int:
 	if typeof(value) != TYPE_INT:
 		return DEFAULT_SIZE_TIER

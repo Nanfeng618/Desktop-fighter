@@ -53,7 +53,7 @@ func _ready() -> void:
 	_hint_timer.timeout.connect(_on_hint_timer_timeout)
 	_apply_control_mode_window_flags()
 	_update_control_menu_feedback()
-	_fighter.set_autonomous_enabled(true)
+	_fighter.set_dialogue_enabled(true)
 
 
 func _process(_delta: float) -> void:
@@ -387,8 +387,6 @@ func _exit_control_mode() -> void:
 
 	_release_control_input()
 	_control_mode = ControlMode.PASSIVE
-	if _window_visible:
-		_fighter.set_autonomous_enabled(true)
 	_apply_control_mode_window_flags()
 	_show_control_hint("已退出操控 · 桌面输入不受影响")
 	_update_control_menu_feedback()
@@ -427,7 +425,10 @@ func _update_gameplay_layout(viewport_size: Vector2) -> void:
 		maxf(dummy_half_width, viewport_size.x - dummy_half_width)
 	)
 	if not _gameplay_layout_initialized:
-		_fighter.position.y = new_ground_y
+		_fighter.position = Vector2(
+			DisplayLayout.get_centered_actor_x(viewport_size.x, fighter_width),
+			new_ground_y
+		)
 		_training_dummy.position = Vector2(
 			clampf(
 				viewport_size.x * 0.65,
@@ -563,8 +564,7 @@ func _show_window() -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	_window_visible = true
 	_apply_window_layout(true)
-	if _control_mode == ControlMode.PASSIVE:
-		_fighter.set_autonomous_enabled(true)
+	_fighter.set_dialogue_enabled(true)
 	DisplayServer.window_move_to_foreground()
 	_apply_control_mode_window_flags()
 	get_tree().create_timer(WINDOW_INPUT_REAPPLY_DELAY).timeout.connect(
@@ -584,7 +584,7 @@ func _hide_window() -> void:
 	# the supported main-window path that reliably removes it from the desktop.
 	if _control_mode != ControlMode.PASSIVE:
 		_exit_control_mode()
-	_fighter.set_autonomous_enabled(false)
+	_fighter.set_dialogue_enabled(false)
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
 	_window_visible = false
 	_update_window_visibility_feedback()
