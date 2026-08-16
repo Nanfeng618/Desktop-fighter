@@ -11,14 +11,14 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	await _attack_hits_once_during_active_phase()
-	await _pausing_during_startup_cancels_the_attack()
-	await _special_keys_do_not_extend_attack_recovery()
+	await _single_j_runs_three_hit_combo()
+	await _pausing_during_combo_cancels_remaining_hits()
+	await _special_keys_do_not_extend_or_replace_combo()
 	await _dummy_bounces_inward_at_horizontal_bounds()
 	_finish()
 
 
-func _attack_hits_once_during_active_phase() -> void:
+func _single_j_runs_three_hit_combo() -> void:
 	var floor := _create_floor(160.0)
 	var fighter := FIGHTER_SCENE.instantiate()
 	var dummy := DUMMY_SCENE.instantiate()
@@ -26,23 +26,40 @@ func _attack_hits_once_during_active_phase() -> void:
 	root.add_child(dummy)
 	fighter.position = Vector2(100.0, 160.0)
 	dummy.position = Vector2(170.0, 160.0)
+	fighter.attack_knockback = Vector2.ZERO
 	fighter.set_control_enabled(true)
 	await physics_frame
 	await physics_frame
 
 	_send_key(KEY_J, true)
 	await physics_frame
-	await physics_frame
 	_send_key(KEY_J, false)
-	await _wait_until_attack_starts(fighter)
+	_expect(fighter.get_attack_phase() == &"active", "J 键应无前摇直接打出第一拳")
+	_expect(fighter.get_attack_visual_frame() == 0, "第一拳应使用左手出拳帧")
+	_expect(dummy.get_health() == 90, "第一拳应立即对训练假人造成一次伤害")
 
-	_expect(fighter.get_attack_phase() == &"startup", "J 键应让角色进入攻击前摇")
-	_expect(dummy.get_health() == 100, "攻击前摇期间训练假人不应受伤")
-	await _wait_until_phase_changes(fighter, &"startup")
-	_expect(fighter.get_attack_phase() == &"active", "前摇结束后攻击应进入生效阶段")
-	_expect(dummy.get_health() == 90, "攻击生效阶段应对训练假人造成一次伤害")
-	await _wait_until_phase_changes(fighter, &"active")
-	_expect(dummy.get_health() == 90, "同一次攻击不能对同一训练假人重复造成伤害")
+	var seen_strikes: Array[int] = []
+	var seen_hit_frames: Array[int] = []
+	for frame_index in range(30):
+		if fighter.get_attack_phase() == &"active":
+			var strike_index: int = fighter.get_attack_strike_index()
+			if not seen_strikes.has(strike_index):
+				seen_strikes.append(strike_index)
+				seen_hit_frames.append(fighter.get_attack_visual_frame())
+		if frame_index == 3:
+			# A repeated press during the locked combo must not restart or queue it.
+			_send_key(KEY_J, true)
+		if frame_index == 4:
+			_send_key(KEY_J, false)
+		if fighter.get_attack_phase() == &"idle":
+			break
+		await physics_frame
+
+	_expect(seen_strikes == [0, 1, 2], "按一次 J 应自动完整打出三拳")
+	_expect(seen_hit_frames == [0, 2, 0], "三次命中应按左拳、右拳、左拳播放")
+	_expect(dummy.get_health() == 70, "三连击应对同一训练假人各命中一次")
+	_expect(fighter.get_attack_phase() == &"idle", "三连击结束后攻击状态应回到 idle")
+	_expect(fighter.get_animation_state() == &"idle", "三连击结束后角色应回到待机")
 
 	fighter.queue_free()
 	dummy.queue_free()
@@ -50,7 +67,7 @@ func _attack_hits_once_during_active_phase() -> void:
 	await process_frame
 
 
-func _pausing_during_startup_cancels_the_attack() -> void:
+func _pausing_during_combo_cancels_remaining_hits() -> void:
 	var floor := _create_floor(160.0)
 	var fighter := FIGHTER_SCENE.instantiate()
 	var dummy := DUMMY_SCENE.instantiate()
@@ -58,22 +75,22 @@ func _pausing_during_startup_cancels_the_attack() -> void:
 	root.add_child(dummy)
 	fighter.position = Vector2(100.0, 160.0)
 	dummy.position = Vector2(170.0, 160.0)
+	fighter.attack_knockback = Vector2.ZERO
 	fighter.set_control_enabled(true)
 	await physics_frame
 	await physics_frame
 
 	_send_key(KEY_J, true)
 	await physics_frame
-	await physics_frame
 	_send_key(KEY_J, false)
-	await _wait_until_attack_starts(fighter)
-	_expect(fighter.get_attack_phase() == &"startup", "暂停测试应从攻击前摇开始")
+	_expect(fighter.get_attack_phase() == &"active", "暂停测试应从第一拳生效开始")
+	_expect(dummy.get_health() == 90, "取消前已经打出的第一拳应保留")
 
 	fighter.set_control_enabled(false)
 	for _frame in range(12):
 		await physics_frame
-	_expect(fighter.get_attack_phase() == &"idle", "暂停操控应取消尚未生效的攻击")
-	_expect(dummy.get_health() == 100, "暂停后被取消的攻击不能在后台命中")
+	_expect(fighter.get_attack_phase() == &"idle", "暂停操控应立即取消剩余连击")
+	_expect(dummy.get_health() == 90, "暂停后剩余两拳不能在后台命中")
 
 	fighter.queue_free()
 	dummy.queue_free()
@@ -81,7 +98,7 @@ func _pausing_during_startup_cancels_the_attack() -> void:
 	await process_frame
 
 
-func _special_keys_do_not_extend_attack_recovery() -> void:
+func _special_keys_do_not_extend_or_replace_combo() -> void:
 	var floor := _create_floor(160.0)
 	var fighter := FIGHTER_SCENE.instantiate()
 	root.add_child(fighter)
@@ -92,20 +109,19 @@ func _special_keys_do_not_extend_attack_recovery() -> void:
 
 	_send_key(KEY_J, true)
 	await physics_frame
-	await physics_frame
 	_send_key(KEY_J, false)
-	await _wait_until_attack_starts(fighter)
-	await _wait_until_phase_changes(fighter, &"startup")
-	await _wait_until_phase_changes(fighter, &"active")
-	_expect(fighter.get_attack_phase() == &"recovery", "K/L 冲突测试应进入攻击后摇")
+	_expect(fighter.get_attack_phase() != &"idle", "K/L 冲突测试应从连击中开始")
 
 	_send_key(KEY_K, true)
 	await physics_frame
-	await physics_frame
 	_send_key(KEY_K, false)
-	await _wait_until_phase_changes(fighter, &"recovery")
+	_send_key(KEY_L, true)
 	await physics_frame
-	_expect(fighter.get_animation_state() == &"idle", "攻击期间按 K/L 不应延长或排队占位动画")
+	_send_key(KEY_L, false)
+	for _frame in range(20):
+		await physics_frame
+	_expect(fighter.get_attack_phase() == &"idle", "K/L 不应延长正在自动播放的三连击")
+	_expect(fighter.get_animation_state() == &"idle", "攻击期间按 K/L 不应替换或排队动作")
 
 	fighter.queue_free()
 	floor.queue_free()
@@ -145,20 +161,6 @@ func _dummy_bounces_inward_at_horizontal_bounds() -> void:
 	await process_frame
 
 
-func _wait_until_attack_starts(fighter: Node) -> void:
-	for _frame in range(20):
-		if fighter.get_attack_phase() != &"idle":
-			return
-		await physics_frame
-
-
-func _wait_until_phase_changes(fighter: Node, phase: StringName) -> void:
-	for _frame in range(30):
-		if fighter.get_attack_phase() != phase:
-			return
-		await physics_frame
-
-
 func _create_floor(top_y: float) -> StaticBody2D:
 	var floor := StaticBody2D.new()
 	var collision := CollisionShape2D.new()
@@ -176,6 +178,7 @@ func _send_key(physical_keycode: Key, pressed: bool) -> void:
 	event.physical_keycode = physical_keycode
 	event.pressed = pressed
 	Input.parse_input_event(event)
+	Input.flush_buffered_events()
 
 
 func _expect(condition: bool, message: String) -> void:

@@ -1,11 +1,11 @@
 extends Node2D
 
-const LOGICAL_WINDOW_HEIGHT := 240.0
 const WINDOW_INPUT_REAPPLY_DELAY := 0.15
 const MENU_TOGGLE_WINDOW := "toggle_window"
 const MENU_TOGGLE_CONTROL := "toggle_control"
 const MENU_EXIT_CONTROL := "exit_control"
 const MENU_QUIT := "quit"
+const DISPLAY_CONFIG_PATH := "user://display.cfg"
 
 enum ControlMode {
 	PASSIVE,
@@ -16,6 +16,7 @@ enum ControlMode {
 var _tray_indicator_id := -1
 var _tray_menu := RID()
 var _screen_menu := RID()
+var _size_menu := RID()
 var _toggle_window_item_index := -1
 var _toggle_control_item_index := -1
 var _exit_control_item_index := -1
@@ -23,9 +24,13 @@ var _window_visible := true
 var _target_screen := 0
 var _known_screen_count := 0
 var _screen_item_indices: Dictionary = {}
+var _size_item_indices: Dictionary = {}
 var _last_viewport_size := Vector2.ZERO
 var _control_mode := ControlMode.PASSIVE
 var _gameplay_layout_initialized := false
+var _gameplay_ground_y := 0.0
+var _size_tier := DisplayLayout.DEFAULT_SIZE_TIER
+var _effective_render_scale := 1.0
 
 @onready var _fighter: CharacterBody2D = $Fighter
 @onready var _training_dummy: CharacterBody2D = $TrainingDummy
@@ -39,6 +44,7 @@ var _gameplay_layout_initialized := false
 
 
 func _ready() -> void:
+	_size_tier = DisplayLayout.load_size_tier(DISPLAY_CONFIG_PATH)
 	_configure_desktop_window()
 	_target_screen = DisplayServer.get_primary_screen()
 	_apply_window_layout(true)
@@ -92,6 +98,10 @@ func _configure_desktop_window() -> void:
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_ALWAYS_ON_TOP, true)
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_RESIZE_DISABLED, true)
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_TRANSPARENT, true)
+	var root_window := get_window()
+	root_window.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	root_window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
+	root_window.content_scale_factor = 1.0
 	get_viewport().transparent_bg = true
 
 
@@ -105,14 +115,14 @@ func _apply_window_layout(force: bool = false) -> void:
 
 	var work_area := DisplayServer.screen_get_usable_rect(_target_screen)
 	var display_scale := DisplayServer.screen_get_scale(_target_screen)
-	var physical_height := mini(
-		roundi(LOGICAL_WINDOW_HEIGHT * display_scale),
-		work_area.size.y
-	)
-	var target_size := Vector2i(work_area.size.x, physical_height)
+	var layout := DisplayLayout.calculate_layout(work_area.size, display_scale, _size_tier)
+	var target_size: Vector2i = layout["physical_size"]
+	var virtual_size: Vector2i = layout["virtual_size"]
+	_effective_render_scale = float(layout["render_scale"])
+	get_window().content_scale_size = virtual_size
 	var target_position := Vector2i(
 		work_area.position.x,
-		work_area.end.y - physical_height
+		work_area.end.y - target_size.y
 	)
 
 	if force or DisplayServer.window_get_current_screen() != _target_screen:
@@ -145,6 +155,7 @@ func _create_system_tray() -> void:
 
 	_tray_menu = NativeMenu.create_menu()
 	_screen_menu = NativeMenu.create_menu()
+	_size_menu = NativeMenu.create_menu()
 	_toggle_control_item_index = NativeMenu.add_item(
 		_tray_menu,
 		"进入操控",
@@ -168,9 +179,11 @@ func _create_system_tray() -> void:
 		MENU_TOGGLE_WINDOW
 	)
 	NativeMenu.add_submenu_item(_tray_menu, "目标显示器", _screen_menu)
+	NativeMenu.add_submenu_item(_tray_menu, "显示大小", _size_menu)
 	NativeMenu.add_separator(_tray_menu)
 	NativeMenu.add_item(_tray_menu, "退出", _on_tray_menu_selected, Callable(), MENU_QUIT)
 	_rebuild_screen_menu()
+	_rebuild_size_menu()
 
 	var icon := load("res://assets/tray_icon.svg") as Texture2D
 	_tray_indicator_id = DisplayServer.create_status_indicator(
@@ -193,6 +206,10 @@ func _destroy_system_tray() -> void:
 	if _screen_menu.is_valid():
 		NativeMenu.free_menu(_screen_menu)
 		_screen_menu = RID()
+
+	if _size_menu.is_valid():
+		NativeMenu.free_menu(_size_menu)
+		_size_menu = RID()
 
 
 func _rebuild_screen_menu() -> void:
@@ -233,6 +250,53 @@ func _update_screen_menu_checks() -> void:
 			_screen_item_indices[screen_index],
 			screen_index == _target_screen
 		)
+
+
+func _rebuild_size_menu() -> void:
+	if not _size_menu.is_valid():
+		return
+
+	NativeMenu.clear(_size_menu)
+	_size_item_indices.clear()
+	for tier in [
+		DisplayLayout.SizeTier.STANDARD,
+		DisplayLayout.SizeTier.LARGE,
+		DisplayLayout.SizeTier.EXTRA_LARGE,
+	]:
+		var item_index := NativeMenu.add_radio_check_item(
+			_size_menu,
+			DisplayLayout.get_size_tier_label(tier),
+			_on_size_tier_selected,
+			Callable(),
+			tier
+		)
+		_size_item_indices[tier] = item_index
+	_update_size_menu_checks()
+
+
+func _update_size_menu_checks() -> void:
+	if not _size_menu.is_valid():
+		return
+	for tier: int in _size_item_indices:
+		NativeMenu.set_item_checked(
+			_size_menu,
+			_size_item_indices[tier],
+			tier == _size_tier
+		)
+
+
+func _on_size_tier_selected(size_tier: Variant) -> void:
+	var requested_tier := DisplayLayout.normalize_size_tier(size_tier)
+	if requested_tier == _size_tier:
+		return
+	_size_tier = requested_tier
+	_update_size_menu_checks()
+	var save_error := DisplayLayout.save_size_tier(_size_tier, DISPLAY_CONFIG_PATH)
+	if save_error != OK:
+		push_warning("无法保存显示大小偏好：%s" % error_string(save_error))
+	if _window_visible:
+		_apply_window_layout(true)
+	_update_tray_tooltip()
 
 
 func _on_screen_selected(screen_index: Variant) -> void:
@@ -343,10 +407,11 @@ func _update_gameplay_layout(viewport_size: Vector2) -> void:
 	_test_background.size = viewport_size
 
 	const GROUND_HEIGHT := 4.0
-	const DUMMY_HALF_WIDTH := 20.0
 	var fighter_width: float = _fighter.get_gameplay_width()
 	var fighter_half_width := fighter_width * 0.5
+	var dummy_half_width: float = _training_dummy.get_gameplay_width() * 0.5
 	var ground_shape := _ground_collision.shape as RectangleShape2D
+	var new_ground_y := viewport_size.y - GROUND_HEIGHT
 	ground_shape.size = Vector2(viewport_size.x, GROUND_HEIGHT)
 	_ground_collision.position = Vector2(
 		viewport_size.x * 0.5,
@@ -358,20 +423,26 @@ func _update_gameplay_layout(viewport_size: Vector2) -> void:
 	)
 	_training_dummy.set_minimum_boundary_bounce_distance(fighter_width)
 	_training_dummy.set_horizontal_bounds(
-		DUMMY_HALF_WIDTH,
-		maxf(DUMMY_HALF_WIDTH, viewport_size.x - DUMMY_HALF_WIDTH)
+		dummy_half_width,
+		maxf(dummy_half_width, viewport_size.x - dummy_half_width)
 	)
 	if not _gameplay_layout_initialized:
-		_fighter.position.y = viewport_size.y - GROUND_HEIGHT
+		_fighter.position.y = new_ground_y
 		_training_dummy.position = Vector2(
 			clampf(
 				viewport_size.x * 0.65,
-				DUMMY_HALF_WIDTH,
-				maxf(DUMMY_HALF_WIDTH, viewport_size.x - DUMMY_HALF_WIDTH)
+				dummy_half_width,
+				maxf(dummy_half_width, viewport_size.x - dummy_half_width)
 			),
-			viewport_size.y - GROUND_HEIGHT
+			new_ground_y
 		)
+		_gameplay_ground_y = new_ground_y
 		_gameplay_layout_initialized = true
+	else:
+		var ground_shift := new_ground_y - _gameplay_ground_y
+		_fighter.position.y += ground_shift
+		_training_dummy.position.y += ground_shift
+		_gameplay_ground_y = new_ground_y
 
 
 func _apply_control_mode_window_flags() -> void:
@@ -393,7 +464,8 @@ func _apply_control_mode_window_flags() -> void:
 
 func _apply_native_window_input_mode(mode: String) -> void:
 	if OS.get_name() != "Windows":
-		push_warning("原生鼠标穿透当前只支持 Windows。")
+		# macOS can use Godot's native WINDOW_FLAG_MOUSE_PASSTHROUGH directly.
+		# The helper below only repairs Win32 styles that Windows may overwrite.
 		return
 
 	var helper_path := OS.get_executable_path().get_base_dir().path_join("WindowInputHelper.exe")
@@ -455,8 +527,10 @@ func _show_control_hint(message: String) -> void:
 
 func _position_control_hint() -> void:
 	var viewport_size := get_viewport_rect().size
+	var hint_width := minf(620.0, maxf(0.0, viewport_size.x - 32.0))
+	_control_hint.size = Vector2(hint_width, 56.0)
 	_control_hint.position = Vector2(
-		maxf(16.0, (viewport_size.x - _control_hint.size.x) * 0.5),
+		maxf(16.0, (viewport_size.x - hint_width) * 0.5),
 		16.0
 	)
 
@@ -476,9 +550,11 @@ func _refresh_status_label(display_scale: float = -1.0) -> void:
 		ControlMode.SUSPENDED:
 			mode_text = "操控暂时停止"
 
-	_status_label.text = "显示器 %d · 240 逻辑像素 · %.0f%% 缩放 · %s" % [
+	_status_label.text = "显示器 %d · %s · DPI %.0f%% · 渲染 %.0f%% · %s" % [
 		_target_screen + 1,
+		DisplayLayout.get_size_tier_label(_size_tier),
 		display_scale * 100.0,
+		_effective_render_scale * 100.0,
 		mode_text
 	]
 
@@ -541,5 +617,9 @@ func _update_tray_tooltip() -> void:
 
 	DisplayServer.status_indicator_set_tooltip(
 		_tray_indicator_id,
-		"Desktop Fighter · %s · %s" % [window_text, control_text]
+		"Desktop Fighter · %s · %s · %s" % [
+			window_text,
+			control_text,
+			DisplayLayout.get_size_tier_label(_size_tier),
+		]
 	)

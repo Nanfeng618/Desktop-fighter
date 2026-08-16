@@ -12,6 +12,7 @@ func _initialize() -> void:
 func _run() -> void:
 	await _controlled_fighter_moves_right()
 	await _grounded_fighter_can_jump()
+	await _jump_lands_once_and_plays_dust()
 	await _k_toggles_the_persistent_kowtow_action()
 	await _l_plays_one_complete_laugh_action()
 	await _autonomous_action_stops_when_control_begins()
@@ -55,6 +56,52 @@ func _grounded_fighter_can_jump() -> void:
 	_expect(fighter.velocity.y < 0.0, "站在地面时，Space 应赋予向上的跳跃速度")
 	_expect(fighter.position.y < 160.0, "跳跃后角色应离开地面")
 	_expect(fighter.get_animation_state() == &"jump", "离地后动画状态应为 jump")
+	fighter.queue_free()
+	floor.queue_free()
+	await process_frame
+
+
+func _jump_lands_once_and_plays_dust() -> void:
+	var floor := _create_floor(160.0)
+	var fighter := FIGHTER_SCENE.instantiate()
+	root.add_child(fighter)
+	fighter.position = Vector2(100.0, 160.0)
+	fighter.set_control_enabled(true)
+	var landing_count := [0]
+	fighter.landed.connect(func() -> void: landing_count[0] += 1)
+	await physics_frame
+	await physics_frame
+
+	_send_key(KEY_SPACE, true)
+	await physics_frame
+	_send_key(KEY_SPACE, false)
+	for _frame in range(120):
+		await physics_frame
+		if landing_count[0] > 0:
+			break
+
+	_expect(landing_count[0] == 1, "一次跳跃落地应只触发一次 landed 信号")
+	_expect(fighter.is_on_floor(), "跳跃结束后角色应重新站在地面")
+	_expect(fighter.get_animation_state() == &"idle", "落地站姿应立即复用 idle")
+	var dust_sprite := fighter.get_node("Visual/LandingDustSprite") as AnimatedSprite2D
+	_expect(dust_sprite.visible, "落地后应立即播放独立灰尘动画")
+	var landing_dust_x: float = dust_sprite.global_position.x
+	var fighter_x_before_move: float = fighter.global_position.x
+	_send_key(KEY_D, true)
+	for _frame in range(4):
+		await physics_frame
+	_send_key(KEY_D, false)
+	_expect(fighter.global_position.x > fighter_x_before_move, "落地后角色应能立即继续移动")
+	_expect(
+		is_equal_approx(dust_sprite.global_position.x, landing_dust_x),
+		"落地灰尘应固定在落地点，不应跟随角色移动"
+	)
+
+	for _frame in range(30):
+		await physics_frame
+	_expect(not dust_sprite.visible, "四帧灰尘动画结束后应自动隐藏")
+	_expect(landing_count[0] == 1, "停留在地面时不应重复触发 landed 信号")
+
 	fighter.queue_free()
 	floor.queue_free()
 	await process_frame
@@ -182,6 +229,9 @@ func _send_key(physical_keycode: Key, pressed: bool) -> void:
 	event.physical_keycode = physical_keycode
 	event.pressed = pressed
 	Input.parse_input_event(event)
+	# Headless macOS buffers synthetic events until a process frame. Flush them
+	# so these physics-frame tests behave the same way on every desktop OS.
+	Input.flush_buffered_events()
 
 
 func _expect(condition: bool, message: String) -> void:

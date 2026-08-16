@@ -2,6 +2,7 @@ class_name FighterController
 extends CharacterBody2D
 
 signal animation_state_changed(state: StringName)
+signal landed
 
 const ANIMATION_IDLE := &"idle"
 const ANIMATION_RUN := &"run"
@@ -14,9 +15,11 @@ const ANIMATION_DOZE := &"doze"
 const ANIMATION_FAN_FILE := &"fan_file"
 
 const ATTACK_IDLE := &"idle"
-const ATTACK_STARTUP := &"startup"
 const ATTACK_ACTIVE := &"active"
 const ATTACK_RECOVERY := &"recovery"
+const ATTACK_STEP_VISUAL_FRAMES := [0, 1, 2, 1, 0, 1]
+const ATTACK_STEP_DURATIONS := [2, 2, 2, 2, 3, 4]
+const ATTACK_STEP_STRIKES := [0, -1, 1, -1, 2, -1]
 
 @export var move_speed := 260.0
 @export var gravity_acceleration := 1400.0
@@ -27,9 +30,6 @@ const ATTACK_RECOVERY := &"recovery"
 @export var look_around_duration := 1.4
 @export var doze_duration := 2.2
 @export var fan_file_duration := 1.8
-@export var attack_startup_frames := 6
-@export var attack_active_frames := 4
-@export var attack_recovery_frames := 10
 @export var attack_damage := 10
 @export var attack_knockback := Vector2(220.0, -80.0)
 
@@ -44,12 +44,15 @@ var _horizontal_bounds := Vector2(-INF, INF)
 var _facing := 1.0
 var _attack_requested := false
 var _attack_phase := ATTACK_IDLE
-var _attack_frame := 0
+var _attack_step := 0
+var _attack_step_frame := 0
+var _attack_strike_index := -1
 var _hit_target_ids: Dictionary = {}
 var _autonomous_enabled := false
 var _autonomous_wait_remaining := 0.0
 var _autonomous_action_active := false
 var _random := RandomNumberGenerator.new()
+var _jump_in_progress := false
 
 @onready var _attack_hitbox: Area2D = $AttackHitbox
 
@@ -95,6 +98,16 @@ func get_animation_state() -> StringName:
 
 func get_attack_phase() -> StringName:
 	return _attack_phase
+
+
+func get_attack_visual_frame() -> int:
+	if _attack_phase == ATTACK_IDLE:
+		return 0
+	return ATTACK_STEP_VISUAL_FRAMES[_attack_step]
+
+
+func get_attack_strike_index() -> int:
+	return _attack_strike_index if _attack_phase == ATTACK_ACTIVE else -1
 
 
 func get_gameplay_width() -> float:
@@ -161,8 +174,12 @@ func _physics_process(delta: float) -> void:
 
 	if _control_enabled and _jump_requested and is_on_floor() and _attack_phase == ATTACK_IDLE:
 		velocity.y = -jump_speed
+		_jump_in_progress = true
 	_jump_requested = false
 	move_and_slide()
+	if _jump_in_progress and is_on_floor():
+		_jump_in_progress = false
+		landed.emit()
 	position.x = clampf(position.x, _horizontal_bounds.x, _horizontal_bounds.y)
 	_attack_hitbox.position.x = _facing * 48.0
 	_advance_attack()
@@ -271,43 +288,48 @@ func _can_start_attack() -> bool:
 
 func _start_attack() -> void:
 	_cancel_expression_action()
-	_attack_phase = ATTACK_STARTUP
-	_attack_frame = 0
-	_hit_target_ids.clear()
+	_enter_attack_step(0)
 	_set_animation_state(ANIMATION_ATTACK)
 
 
 func _advance_attack() -> void:
-	match _attack_phase:
-		ATTACK_STARTUP:
-			_attack_frame += 1
-			if _attack_frame >= maxi(1, attack_startup_frames):
-				_set_attack_phase(ATTACK_ACTIVE)
-				_apply_attack_hits()
-				_attack_frame = 1
-				if attack_active_frames <= 1:
-					_set_attack_phase(ATTACK_RECOVERY)
-		ATTACK_ACTIVE:
-			_apply_attack_hits()
-			_attack_frame += 1
-			if _attack_frame >= maxi(1, attack_active_frames):
-				_set_attack_phase(ATTACK_RECOVERY)
-		ATTACK_RECOVERY:
-			_attack_frame += 1
-			if _attack_frame >= maxi(1, attack_recovery_frames):
-				_set_attack_phase(ATTACK_IDLE)
+	if _attack_phase == ATTACK_IDLE:
+		return
+
+	if _attack_phase == ATTACK_ACTIVE:
+		_apply_attack_hits()
+
+	_attack_step_frame += 1
+	if _attack_step_frame >= ATTACK_STEP_DURATIONS[_attack_step]:
+		_enter_attack_step(_attack_step + 1)
 
 
-func _set_attack_phase(phase: StringName) -> void:
-	_attack_phase = phase
-	_attack_frame = 0
+func _enter_attack_step(step: int) -> void:
+	if step >= ATTACK_STEP_VISUAL_FRAMES.size():
+		_attack_phase = ATTACK_IDLE
+		_attack_step = 0
+		_attack_step_frame = 0
+		_attack_strike_index = -1
+		_hit_target_ids.clear()
+		return
+
+	_attack_step = step
+	_attack_step_frame = 0
+	_attack_strike_index = ATTACK_STEP_STRIKES[_attack_step]
+	_attack_phase = ATTACK_ACTIVE if _attack_strike_index >= 0 else ATTACK_RECOVERY
+	# A target may be hit once by each punch, never repeatedly within one punch.
+	if _attack_phase == ATTACK_ACTIVE:
+		_hit_target_ids.clear()
 
 
 func _cancel_attack() -> void:
 	if _attack_phase == ATTACK_IDLE:
 		return
 
-	_set_attack_phase(ATTACK_IDLE)
+	_attack_phase = ATTACK_IDLE
+	_attack_step = 0
+	_attack_step_frame = 0
+	_attack_strike_index = -1
 	_hit_target_ids.clear()
 	_update_locomotion_animation()
 

@@ -1,4 +1,4 @@
-name: Windows Build
+name: Desktop Builds
 
 on:
   push:
@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: windows-build-${{ github.ref }}
+  group: desktop-builds-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -52,11 +52,49 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  build-macos:
+    name: Build macOS Universal package
+    runs-on: macos-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Cache Godot runtime and templates
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            .tools/godot-4.7.1-macos
+            ~/Library/Application Support/Godot/export_templates/4.7.1.stable
+          key: ${{ runner.os }}-godot-4.7.1
+
+      - name: Build macOS package
+        run: ./scripts/build_macos.sh
+
+      - name: Create downloadable archive
+        run: |
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent \
+            "builds/macos/Desktop Fighter.app" \
+            "dist/Desktop-Fighter-macOS-Universal.zip"
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: desktop-fighter-macos
+          path: dist/Desktop-Fighter-macOS-Universal.zip
+          if-no-files-found: error
+          retention-days: 14
+
   release:
     name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: windows-latest
+    needs:
+      - build
+      - build-macos
+    runs-on: ubuntu-latest
     permissions:
       contents: write
 
@@ -67,8 +105,18 @@ jobs:
           name: desktop-fighter-windows
           path: release
 
+      - name: Download macOS artifact
+        uses: actions/download-artifact@v8.0.1
+        with:
+          name: desktop-fighter-macos
+          path: release
+
       - name: Publish release
-        shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME release/Desktop-Fighter-Windows-x64.zip --verify-tag --generate-notes --title "Desktop Fighter $env:GITHUB_REF_NAME"
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            release/Desktop-Fighter-Windows-x64.zip \
+            release/Desktop-Fighter-macOS-Universal.zip \
+            --verify-tag --generate-notes \
+            --title "Desktop Fighter $GITHUB_REF_NAME"

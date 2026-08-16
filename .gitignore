@@ -8,5 +8,12 @@ builds/
 # Editor and OS files
 .vscode/
 .idea/
+.DS_Store
 Thumbs.db
 Desktop.ini
+
+# Godot-generated import metadata
+*.import
+
+# Internal artwork review material (not used at runtime)
+assets/fighter/businessman/*-review/
