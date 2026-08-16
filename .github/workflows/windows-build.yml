@@ -77,5 +77,6 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" \
             release/Desktop-Fighter-Windows-x64.zip \
+            --repo "$GITHUB_REPOSITORY" \
             --verify-tag --generate-notes \
             --title "Desktop Fighter $GITHUB_REF_NAME"
