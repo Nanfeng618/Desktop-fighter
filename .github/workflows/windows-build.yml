@@ -41,8 +41,11 @@ jobs:
       - name: Create downloadable archive
         shell: powershell
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Compress-Archive -Path builds/windows/* -DestinationPath dist/Desktop-Fighter-Windows-x64.zip -Force
+          $packagePath = "dist/Desktop-Fighter-Windows-x64"
+          New-Item -ItemType Directory -Force -Path $packagePath | Out-Null
+          Copy-Item -Path builds/windows/* -Destination $packagePath -Force
+          Copy-Item -LiteralPath WINDOWS-README.txt -Destination "$packagePath/README.txt" -Force
+          Compress-Archive -Path $packagePath -DestinationPath dist/Desktop-Fighter-Windows-x64.zip -Force
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v7.0.1
@@ -55,8 +58,9 @@ jobs:
   release:
     name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: windows-latest
+    needs:
+      - build
+    runs-on: ubuntu-latest
     permissions:
       contents: write
 
@@ -68,7 +72,11 @@ jobs:
           path: release
 
       - name: Publish release
-        shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME release/Desktop-Fighter-Windows-x64.zip --verify-tag --generate-notes --title "Desktop Fighter $env:GITHUB_REF_NAME"
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            release/Desktop-Fighter-Windows-x64.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --generate-notes \
+            --title "Desktop Fighter $GITHUB_REF_NAME"

@@ -1,7 +1,8 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/fighter_controller.gd" id="1_controller"]
 [ext_resource type="Script" path="res://scripts/fighter_visual.gd" id="2_visual"]
+[ext_resource type="Script" path="res://scripts/fighter_dialogue.gd" id="3_dialogue"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_fighter"]
 size = Vector2(64, 80)
@@ -18,6 +19,9 @@ shape = SubResource("RectangleShape2D_fighter")
 
 [node name="Visual" type="Node2D" parent="."]
 script = ExtResource("2_visual")
+
+[node name="SpeechBubble" type="Node2D" parent="."]
+script = ExtResource("3_dialogue")
 
 [node name="Body" type="Polygon2D" parent="Visual"]
 polygon = PackedVector2Array(-32, -32, 0, -80, 32, -32, 16, -32, 16, 0, -16, 0, -16, -32)
@@ -36,22 +40,6 @@ visible = false
 position = Vector2(22, -48)
 polygon = PackedVector2Array(-10, -14, 10, -14, 10, 14, -10, 14)
 color = Color(0.94, 0.92, 0.78, 1)
-
-[node name="LaughArms" type="Node2D" parent="Visual"]
-visible = false
-
-[node name="Left" type="Polygon2D" parent="Visual/LaughArms"]
-polygon = PackedVector2Array(-17, -48, -34, -73, -28, -78, -9, -55)
-color = Color(0.976471, 0.596078, 0.239216, 1)
-
-[node name="Right" type="Polygon2D" parent="Visual/LaughArms"]
-polygon = PackedVector2Array(17, -48, 34, -73, 28, -78, 9, -55)
-color = Color(0.976471, 0.596078, 0.239216, 1)
-
-[node name="KowtowArms" type="Polygon2D" parent="Visual"]
-visible = false
-polygon = PackedVector2Array(7, -29, 37, -12, 34, -5, 3, -18)
-color = Color(0.976471, 0.596078, 0.239216, 1)
 
 [node name="SleepMark" type="Label" parent="Visual"]
 visible = false
